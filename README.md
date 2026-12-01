@@ -22,10 +22,10 @@ Native Android media-player MVP built with Kotlin, Jetpack Compose and AndroidX 
 - JDK 17
 - compileSdk / targetSdk 35
 - minSdk 26 (Android 8.0)
-- AndroidX Media3 1.10.1 (ExoPlayer, UI and Session)
+- AndroidX Media3 1.8.1 (ExoPlayer, UI and Session)
 - Jetpack Compose BOM 2024.12.01
 
-Media3 1.11.1 requires compileSdk 36 or later. This MVP stays on 1.10.1 until the Android Gradle Plugin, Gradle and compile SDK toolchain are upgraded together.
+Media3 1.10.x and newer require compileSdk 36 in this dependency set. Media3 1.8.1 is pinned to keep the current compileSdk 35 / AGP 8.7.3 toolchain compatible.
 
 ## Background playback architecture
 
