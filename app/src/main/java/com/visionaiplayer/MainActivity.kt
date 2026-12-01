@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -26,6 +27,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.PlaybackException
@@ -42,8 +45,7 @@ private val Muted = Color(0xFF8292AA)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = android.graphics.Color.rgb(7, 9, 14)
-        window.navigationBarColor = android.graphics.Color.rgb(7, 9, 14)
+        enableEdgeToEdge()
         setContent { VisionPlayerApp() }
     }
 }
@@ -58,7 +60,16 @@ private fun VisionPlayerApp() {
     var durationMs by remember { mutableLongStateOf(0L) }
 
     val exoPlayer = remember {
-        ExoPlayer.Builder(context).build().apply {
+        ExoPlayer.Builder(context)
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(C.USAGE_MEDIA)
+                    .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+                    .build(),
+                true
+            )
+            .build()
+            .apply {
             addListener(object : Player.Listener {
                 override fun onIsPlayingChanged(playing: Boolean) {
                     isPlaying = playing
@@ -67,6 +78,14 @@ private fun VisionPlayerApp() {
                 override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                     mediaTitle = mediaItem?.mediaMetadata?.title?.toString() ?: mediaTitle
                     currentPositionMs = 0L
+                    durationMs = 0L
+                }
+
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    if (playbackState == Player.STATE_ENDED) {
+                        isPlaying = false
+                        currentPositionMs = durationMs
+                    }
                 }
 
                 override fun onPlayerError(error: PlaybackException) {
@@ -127,7 +146,11 @@ private fun VisionPlayerApp() {
         )
     ) {
         Column(
-            Modifier.fillMaxSize().background(Void).padding(22.dp),
+            Modifier
+                .fillMaxSize()
+                .background(Void)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(horizontal = 22.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -214,7 +237,16 @@ private fun VisionPlayerApp() {
                     Icon(Icons.Default.Stop, contentDescription = "Stop", tint = Muted)
                 }
                 FilledIconButton(
-                    onClick = { if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play() },
+                    onClick = {
+                        if (exoPlayer.isPlaying) {
+                            exoPlayer.pause()
+                        } else {
+                            if (exoPlayer.playbackState == Player.STATE_ENDED) {
+                                exoPlayer.seekTo(0L)
+                            }
+                            exoPlayer.play()
+                        }
+                    },
                     enabled = selectedUri != null,
                     colors = IconButtonDefaults.filledIconButtonColors(containerColor = Signal)
                 ) {
