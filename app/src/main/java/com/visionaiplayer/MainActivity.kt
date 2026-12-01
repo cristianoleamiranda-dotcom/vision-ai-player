@@ -2,6 +2,7 @@ package com.visionaiplayer
 
 import android.content.ComponentName
 import android.content.Intent
+import android.provider.OpenableColumns
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -152,7 +153,7 @@ private fun VisionPlayerApp() {
                 // Some document providers do not offer persistable permissions.
             }
             selectedUri = uri
-            mediaTitle = uri.lastPathSegment?.substringAfterLast('/') ?: "LOCAL MEDIA"
+            mediaTitle = resolveDisplayName(context, uri)
             currentPositionMs = 0L
             durationMs = 0L
 
@@ -324,9 +325,3 @@ private fun VisionPlayerApp() {
     }
 }
 
-private fun formatPlaybackTime(milliseconds: Long): String {
-    val totalSeconds = (milliseconds / 1000).coerceAtLeast(0)
-    val minutes = totalSeconds / 60
-    val seconds = totalSeconds % 60
-    return "%d:%02d".format(minutes, seconds)
-}
