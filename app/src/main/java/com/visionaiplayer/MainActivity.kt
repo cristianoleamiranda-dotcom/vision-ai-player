@@ -105,6 +105,7 @@ private fun VisionPlayerApp() {
 
                 override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                     mediaTitle = mediaItem?.mediaMetadata?.title?.toString() ?: "LOCAL MEDIA"
+                    selectedUri = mediaItem?.localConfiguration?.uri
                     currentPositionMs = 0L
                     durationMs = 0L
                 }
@@ -123,6 +124,10 @@ private fun VisionPlayerApp() {
             }
             activeController.addListener(listener)
             isPlaying = activeController.isPlaying
+            mediaTitle = activeController.mediaMetadata.title?.toString() ?: "NO MEDIA SELECTED"
+            selectedUri = activeController.currentMediaItem?.localConfiguration?.uri
+            currentPositionMs = activeController.currentPosition.coerceAtLeast(0L)
+            durationMs = activeController.duration.takeIf { it > 0L } ?: 0L
             onDispose { activeController.removeListener(listener) }
         }
     }
