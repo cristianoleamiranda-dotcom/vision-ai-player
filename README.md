@@ -21,8 +21,10 @@ Native Android media-player MVP built with Kotlin, Jetpack Compose and AndroidX 
 - JDK 17
 - compileSdk / targetSdk 35
 - minSdk 26 (Android 8.0)
-- AndroidX Media3 1.5.1
+- AndroidX Media3 1.10.1 (compatible with the current compileSdk 35 toolchain)
 - Jetpack Compose BOM 2024.12.01
+
+Media3 1.11.1 requires compileSdk 36 or later. This MVP stays on 1.10.1 until the Android Gradle Plugin, Gradle and compile SDK toolchain are upgraded together.
 
 ## Build in GitHub Actions
 
