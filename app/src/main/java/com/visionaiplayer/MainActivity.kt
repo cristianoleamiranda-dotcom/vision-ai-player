@@ -1,0 +1,337 @@
+package com.visionaiplayer
+
+import android.content.ComponentName
+import android.content.Intent
+import android.provider.OpenableColumns
+import android.net.Uri
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import androidx.media3.ui.PlayerView
+import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.delay
+import java.util.concurrent.Executor
+
+private val Void = Color(0xFF07090E)
+private val Graphite = Color(0xFF101B2D)
+private val Signal = Color(0xFF2768FF)
+private val Ice = Color(0xFFDCEAFF)
+private val Muted = Color(0xFF8292AA)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent { VisionPlayerApp() }
+    }
+}
+
+@Composable
+private fun VisionPlayerApp() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var controller by remember { mutableStateOf<MediaController?>(null) }
+    var connectionError by remember { mutableStateOf(false) }
+    var selectedUri by remember { mutableStateOf<Uri?>(null) }
+    var isPlaying by remember { mutableStateOf(false) }
+    var mediaTitle by remember { mutableStateOf("NO MEDIA SELECTED") }
+    var currentPositionMs by remember { mutableLongStateOf(0L) }
+    var durationMs by remember { mutableLongStateOf(0L) }
+    var seekPositionMs by remember { mutableFloatStateOf(0f) }
+    var isSeeking by remember { mutableStateOf(false) }
+
+    DisposableEffect(context) {
+        var active = true
+        val mainExecutor = Executor { command ->
+            Handler(Looper.getMainLooper()).post(command)
+        }
+        val token = SessionToken(
+            context,
+            ComponentName(context, PlaybackService::class.java)
+        )
+        val controllerFuture: ListenableFuture<MediaController> =
+            MediaController.Builder(context, token).buildAsync()
+
+        controllerFuture.addListener({
+            if (active) {
+                try {
+                    controller = controllerFuture.get()
+                    connectionError = false
+                } catch (_: Exception) {
+                    connectionError = true
+                }
+            }
+        }, mainExecutor)
+
+        onDispose {
+            active = false
+            MediaController.releaseFuture(controllerFuture)
+            controller = null
+        }
+    }
+
+    DisposableEffect(controller) {
+        val activeController = controller
+        if (activeController == null) {
+            onDispose { }
+        } else {
+            val listener = object : Player.Listener {
+                override fun onIsPlayingChanged(playing: Boolean) {
+                    isPlaying = playing
+                }
+
+                override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                    mediaTitle = mediaItem?.mediaMetadata?.title?.toString() ?: "LOCAL MEDIA"
+                    selectedUri = mediaItem?.localConfiguration?.uri
+                    currentPositionMs = 0L
+                    seekPositionMs = 0f
+                    isSeeking = false
+                    durationMs = 0L
+                }
+
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    if (playbackState == Player.STATE_ENDED) {
+                        isPlaying = false
+                        currentPositionMs = durationMs
+                    }
+                }
+
+                override fun onPlayerError(error: PlaybackException) {
+                    isPlaying = false
+                    mediaTitle = "PLAYBACK ERROR: " + error.errorCodeName
+                }
+            }
+            activeController.addListener(listener)
+            isPlaying = activeController.isPlaying
+            mediaTitle = activeController.mediaMetadata.title?.toString() ?: "NO MEDIA SELECTED"
+            selectedUri = activeController.currentMediaItem?.localConfiguration?.uri
+            currentPositionMs = activeController.currentPosition.coerceAtLeast(0L)
+            seekPositionMs = currentPositionMs.toFloat()
+            durationMs = activeController.duration.takeIf { it > 0L } ?: 0L
+            onDispose { activeController.removeListener(listener) }
+        }
+    }
+
+    LaunchedEffect(controller) {
+        val activeController = controller ?: return@LaunchedEffect
+        while (true) {
+            if (!isSeeking) {
+                currentPositionMs = activeController.currentPosition.coerceAtLeast(0L)
+                seekPositionMs = currentPositionMs.toFloat()
+            }
+            durationMs = activeController.duration.takeIf { it > 0L } ?: 0L
+            delay(500)
+        }
+    }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            try {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            } catch (_: SecurityException) {
+                // Some document providers do not offer persistable permissions.
+            }
+            selectedUri = uri
+            mediaTitle = resolveDisplayName(context, uri)
+            currentPositionMs = 0L
+            seekPositionMs = 0f
+            durationMs = 0L
+
+            controller?.let { player ->
+                val mediaItem = MediaItem.Builder()
+                    .setUri(uri)
+                    .setMediaMetadata(
+                        MediaMetadata.Builder()
+                            .setTitle(mediaTitle)
+                            .build()
+                    )
+                    .build()
+                player.setMediaItem(mediaItem)
+                player.prepare()
+                player.play()
+            }
+        }
+    }
+
+    MaterialTheme(
+        colorScheme = darkColorScheme(
+            primary = Signal,
+            background = Void,
+            surface = Graphite,
+            onBackground = Ice,
+            onSurface = Ice
+        )
+    ) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .background(Void)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(horizontal = 22.dp, vertical = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("VISION", color = Ice, fontSize = 25.sp, letterSpacing = 5.sp)
+                    Text("AI PLAYER  /  SIGNAL SYSTEM", color = Signal, fontSize = 10.sp, letterSpacing = 2.sp)
+                }
+                Surface(color = Graphite, shape = RoundedCornerShape(50)) {
+                    Text(
+                        "BETA  0.1",
+                        color = Muted,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        fontSize = 10.sp
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(26.dp))
+
+            Box(
+                Modifier.fillMaxWidth().weight(1f).background(Graphite, RoundedCornerShape(18.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                if (selectedUri != null && controller != null) {
+                    AndroidView(
+                        factory = { viewContext ->
+                            PlayerView(viewContext).apply {
+                                player = controller
+                                useController = false
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                        update = { playerView -> playerView.player = controller }
+                    )
+                } else {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("SIGNAL", color = Signal, fontSize = 12.sp, letterSpacing = 5.sp)
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            if (connectionError) "SESSION CONNECTION ERROR"
+                            else if (controller == null) "CONNECTING PLAYER"
+                            else "SELECT A FILE",
+                            color = Ice,
+                            fontSize = 18.sp,
+                            letterSpacing = 2.sp
+                        )
+                        Text("AUDIO  /  VIDEO  /  LOCAL LIBRARY", color = Muted, fontSize = 9.sp)
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(18.dp))
+
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(mediaTitle.uppercase(), color = Ice, fontSize = 11.sp, maxLines = 1)
+                    Text(
+                        if (controller == null) "CONNECTING TO MEDIA SESSION"
+                        else "LOCAL PLAYBACK  /  BACKGROUND READY",
+                        color = Muted,
+                        fontSize = 9.sp
+                    )
+                }
+                IconButton(
+                    onClick = { picker.launch(arrayOf("audio/*", "video/*")) },
+                    enabled = controller != null
+                ) {
+                    Icon(Icons.Default.FolderOpen, contentDescription = "Choose media", tint = Signal)
+                }
+            }
+
+            Slider(
+                value = if (durationMs > 0L) {
+                    (if (isSeeking) seekPositionMs else currentPositionMs.toFloat()).coerceIn(0f, durationMs.toFloat())
+                } else {
+                    0f
+                },
+                onValueChange = { seekPositionMs = it; isSeeking = true },
+                onValueChangeFinished = { controller?.seekTo(seekPositionMs.toLong()); isSeeking = false },
+                enabled = selectedUri != null && controller != null && durationMs > 0L,
+                valueRange = 0f..(durationMs.takeIf { it > 0L }?.toFloat() ?: 1f),
+                colors = SliderDefaults.colors(
+                    thumbColor = Signal,
+                    activeTrackColor = Signal,
+                    inactiveTrackColor = Muted
+                )
+            )
+
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(formatPlaybackTime(currentPositionMs), color = Muted, fontSize = 10.sp)
+                Text(formatPlaybackTime(durationMs), color = Muted, fontSize = 10.sp)
+            }
+
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = { controller?.pause(); controller?.seekTo(0L) },
+                    enabled = selectedUri != null && controller != null
+                ) {
+                    Icon(Icons.Default.Stop, contentDescription = "Stop", tint = Muted)
+                }
+                FilledIconButton(
+                    onClick = {
+                        controller?.let { player ->
+                            if (player.isPlaying) {
+                                player.pause()
+                            } else {
+                                if (player.playbackState == Player.STATE_ENDED) {
+                                    player.seekTo(0L)
+                                }
+                                player.play()
+                            }
+                        }
+                    },
+                    enabled = selectedUri != null && controller != null,
+                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = Signal)
+                ) {
+                    Icon(
+                        if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        contentDescription = if (isPlaying) "Pause" else "Play"
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+            Text(
+                "MEDIA SESSION  •  LOCK SCREEN  •  BLUETOOTH",
+                color = Muted,
+                fontSize = 9.sp,
+                letterSpacing = 1.sp
+            )
+        }
+    }
+}
+
