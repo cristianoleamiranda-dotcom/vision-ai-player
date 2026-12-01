@@ -183,8 +183,8 @@ private fun VisionPlayerApp() {
             )
 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(formatTime(currentPositionMs), color = Muted, fontSize = 10.sp)
-                Text(formatTime(durationMs), color = Muted, fontSize = 10.sp)
+                Text(formatPlaybackTime(currentPositionMs), color = Muted, fontSize = 10.sp)
+                Text(formatPlaybackTime(durationMs), color = Muted, fontSize = 10.sp)
             }
 
             Row(
@@ -210,17 +210,5 @@ private fun VisionPlayerApp() {
             Spacer(Modifier.height(14.dp))
             Text("PRIVATE BY DESIGN  •  ON-DEVICE MEDIA", color = Muted, fontSize = 9.sp, letterSpacing = 1.sp)
         }
-    }
-}
-
-private fun formatTime(positionMs: Long): String {
-    val totalSeconds = (positionMs / 1_000L).coerceAtLeast(0L)
-    val hours = totalSeconds / 3_600L
-    val minutes = (totalSeconds % 3_600L) / 60L
-    val seconds = totalSeconds % 60L
-    return if (hours > 0L) {
-        "%d:%02d:%02d".format(hours, minutes, seconds)
-    } else {
-        "%d:%02d".format(minutes, seconds)
     }
 }
