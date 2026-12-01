@@ -110,6 +110,8 @@ private fun VisionPlayerApp() {
                     mediaTitle = mediaItem?.mediaMetadata?.title?.toString() ?: "LOCAL MEDIA"
                     selectedUri = mediaItem?.localConfiguration?.uri
                     currentPositionMs = 0L
+                    seekPositionMs = 0f
+                    isSeeking = false
                     durationMs = 0L
                 }
 
