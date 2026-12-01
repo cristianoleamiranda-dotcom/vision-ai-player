@@ -23,8 +23,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.PlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.delay
@@ -61,8 +65,13 @@ private fun VisionPlayerApp() {
                 }
 
                 override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                    mediaTitle = mediaItem?.mediaMetadata?.title?.toString() ?: "LOCAL MEDIA"
+                    mediaTitle = mediaItem?.mediaMetadata?.title?.toString() ?: mediaTitle
                     currentPositionMs = 0L
+                }
+
+                override fun onPlayerError(error: PlaybackException) {
+                    isPlaying = false
+                    mediaTitle = "PLAYBACK ERROR: " + error.errorCodeName
                 }
             })
         }
@@ -70,6 +79,15 @@ private fun VisionPlayerApp() {
 
     DisposableEffect(exoPlayer) {
         onDispose { exoPlayer.release() }
+    }
+
+    val lifecycleOwner = context as? LifecycleOwner
+    DisposableEffect(lifecycleOwner, exoPlayer) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) exoPlayer.pause()
+        }
+        lifecycleOwner?.lifecycle?.addObserver(observer)
+        onDispose { lifecycleOwner?.lifecycle?.removeObserver(observer) }
     }
 
     LaunchedEffect(exoPlayer) {
