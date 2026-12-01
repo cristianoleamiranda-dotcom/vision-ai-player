@@ -1,12 +1,15 @@
 package com.visionaiplayer
 
+import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import androidx.activity.ComponentActivity
-import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -24,17 +27,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.LifecycleOwner
-import androidx.media3.common.AudioAttributes
-import androidx.media3.common.C
 import androidx.media3.common.MediaItem
-import androidx.media3.common.Player
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
-import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
 import androidx.media3.ui.PlayerView
+import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.delay
+import java.util.concurrent.Executor
 
 private val Void = Color(0xFF07090E)
 private val Graphite = Color(0xFF101B2D)
@@ -53,30 +55,56 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun VisionPlayerApp() {
     val context = androidx.compose.ui.platform.LocalContext.current
+    var controller by remember { mutableStateOf<MediaController?>(null) }
+    var connectionError by remember { mutableStateOf(false) }
     var selectedUri by remember { mutableStateOf<Uri?>(null) }
     var isPlaying by remember { mutableStateOf(false) }
     var mediaTitle by remember { mutableStateOf("NO MEDIA SELECTED") }
     var currentPositionMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
 
-    val exoPlayer = remember {
-        ExoPlayer.Builder(context)
-            .setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(C.USAGE_MEDIA)
-                    .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
-                    .build(),
-                true
-            )
-            .build()
-            .apply {
-            addListener(object : Player.Listener {
+    DisposableEffect(context) {
+        var active = true
+        val mainExecutor = Executor { command ->
+            Handler(Looper.getMainLooper()).post(command)
+        }
+        val token = SessionToken(
+            context,
+            ComponentName(context, PlaybackService::class.java)
+        )
+        val controllerFuture: ListenableFuture<MediaController> =
+            MediaController.Builder(context, token).buildAsync()
+
+        controllerFuture.addListener({
+            if (active) {
+                try {
+                    controller = controllerFuture.get()
+                    connectionError = false
+                } catch (_: Exception) {
+                    connectionError = true
+                }
+            }
+        }, mainExecutor)
+
+        onDispose {
+            active = false
+            MediaController.releaseFuture(controllerFuture)
+            controller = null
+        }
+    }
+
+    DisposableEffect(controller) {
+        val activeController = controller
+        if (activeController == null) {
+            onDispose { }
+        } else {
+            val listener = object : Player.Listener {
                 override fun onIsPlayingChanged(playing: Boolean) {
                     isPlaying = playing
                 }
 
                 override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                    mediaTitle = mediaItem?.mediaMetadata?.title?.toString() ?: mediaTitle
+                    mediaTitle = mediaItem?.mediaMetadata?.title?.toString() ?: "LOCAL MEDIA"
                     currentPositionMs = 0L
                     durationMs = 0L
                 }
@@ -92,27 +120,18 @@ private fun VisionPlayerApp() {
                     isPlaying = false
                     mediaTitle = "PLAYBACK ERROR: " + error.errorCodeName
                 }
-            })
+            }
+            activeController.addListener(listener)
+            isPlaying = activeController.isPlaying
+            onDispose { activeController.removeListener(listener) }
         }
     }
 
-    DisposableEffect(exoPlayer) {
-        onDispose { exoPlayer.release() }
-    }
-
-    val lifecycleOwner = context as? LifecycleOwner
-    DisposableEffect(lifecycleOwner, exoPlayer) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) exoPlayer.pause()
-        }
-        lifecycleOwner?.lifecycle?.addObserver(observer)
-        onDispose { lifecycleOwner?.lifecycle?.removeObserver(observer) }
-    }
-
-    LaunchedEffect(exoPlayer) {
+    LaunchedEffect(controller) {
+        val activeController = controller ?: return@LaunchedEffect
         while (true) {
-            currentPositionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
-            durationMs = exoPlayer.duration.takeIf { it > 0L } ?: 0L
+            currentPositionMs = activeController.currentPosition.coerceAtLeast(0L)
+            durationMs = activeController.duration.takeIf { it > 0L } ?: 0L
             delay(500)
         }
     }
@@ -130,9 +149,21 @@ private fun VisionPlayerApp() {
             selectedUri = uri
             mediaTitle = uri.lastPathSegment?.substringAfterLast('/') ?: "LOCAL MEDIA"
             currentPositionMs = 0L
-            exoPlayer.setMediaItem(MediaItem.fromUri(uri))
-            exoPlayer.prepare()
-            exoPlayer.playWhenReady = true
+            durationMs = 0L
+
+            controller?.let { player ->
+                val mediaItem = MediaItem.Builder()
+                    .setUri(uri)
+                    .setMediaMetadata(
+                        MediaMetadata.Builder()
+                            .setTitle(mediaTitle)
+                            .build()
+                    )
+                    .build()
+                player.setMediaItem(mediaItem)
+                player.prepare()
+                player.play()
+            }
         }
     }
 
@@ -174,22 +205,29 @@ private fun VisionPlayerApp() {
                 Modifier.fillMaxWidth().weight(1f).background(Graphite, RoundedCornerShape(18.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                if (selectedUri != null) {
+                if (selectedUri != null && controller != null) {
                     AndroidView(
                         factory = { viewContext ->
                             PlayerView(viewContext).apply {
-                                player = exoPlayer
+                                player = controller
                                 useController = false
                             }
                         },
                         modifier = Modifier.fillMaxSize(),
-                        update = { playerView -> playerView.player = exoPlayer }
+                        update = { playerView -> playerView.player = controller }
                     )
                 } else {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("SIGNAL", color = Signal, fontSize = 12.sp, letterSpacing = 5.sp)
                         Spacer(Modifier.height(12.dp))
-                        Text("SELECT A FILE", color = Ice, fontSize = 18.sp, letterSpacing = 2.sp)
+                        Text(
+                            if (connectionError) "SESSION CONNECTION ERROR"
+                            else if (controller == null) "CONNECTING PLAYER"
+                            else "SELECT A FILE",
+                            color = Ice,
+                            fontSize = 18.sp,
+                            letterSpacing = 2.sp
+                        )
                         Text("AUDIO  /  VIDEO  /  LOCAL LIBRARY", color = Muted, fontSize = 9.sp)
                     }
                 }
@@ -200,9 +238,17 @@ private fun VisionPlayerApp() {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(mediaTitle.uppercase(), color = Ice, fontSize = 11.sp, maxLines = 1)
-                    Text("LOCAL PLAYBACK", color = Muted, fontSize = 9.sp)
+                    Text(
+                        if (controller == null) "CONNECTING TO MEDIA SESSION"
+                        else "LOCAL PLAYBACK  /  BACKGROUND READY",
+                        color = Muted,
+                        fontSize = 9.sp
+                    )
                 }
-                IconButton(onClick = { picker.launch(arrayOf("audio/*", "video/*")) }) {
+                IconButton(
+                    onClick = { picker.launch(arrayOf("audio/*", "video/*")) },
+                    enabled = controller != null
+                ) {
                     Icon(Icons.Default.FolderOpen, contentDescription = "Choose media", tint = Signal)
                 }
             }
@@ -213,8 +259,8 @@ private fun VisionPlayerApp() {
                 } else {
                     0f
                 },
-                onValueChange = { exoPlayer.seekTo(it.toLong()) },
-                enabled = selectedUri != null && durationMs > 0L,
+                onValueChange = { controller?.seekTo(it.toLong()) },
+                enabled = selectedUri != null && controller != null && durationMs > 0L,
                 valueRange = 0f..(durationMs.takeIf { it > 0L }?.toFloat() ?: 1f),
                 colors = SliderDefaults.colors(
                     thumbColor = Signal,
@@ -233,21 +279,26 @@ private fun VisionPlayerApp() {
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = { exoPlayer.pause(); exoPlayer.seekTo(0L) }, enabled = selectedUri != null) {
+                IconButton(
+                    onClick = { controller?.pause(); controller?.seekTo(0L) },
+                    enabled = selectedUri != null && controller != null
+                ) {
                     Icon(Icons.Default.Stop, contentDescription = "Stop", tint = Muted)
                 }
                 FilledIconButton(
                     onClick = {
-                        if (exoPlayer.isPlaying) {
-                            exoPlayer.pause()
-                        } else {
-                            if (exoPlayer.playbackState == Player.STATE_ENDED) {
-                                exoPlayer.seekTo(0L)
+                        controller?.let { player ->
+                            if (player.isPlaying) {
+                                player.pause()
+                            } else {
+                                if (player.playbackState == Player.STATE_ENDED) {
+                                    player.seekTo(0L)
+                                }
+                                player.play()
                             }
-                            exoPlayer.play()
                         }
                     },
-                    enabled = selectedUri != null,
+                    enabled = selectedUri != null && controller != null,
                     colors = IconButtonDefaults.filledIconButtonColors(containerColor = Signal)
                 ) {
                     Icon(
@@ -258,7 +309,19 @@ private fun VisionPlayerApp() {
             }
 
             Spacer(Modifier.height(14.dp))
-            Text("PRIVATE BY DESIGN  •  ON-DEVICE MEDIA", color = Muted, fontSize = 9.sp, letterSpacing = 1.sp)
+            Text(
+                "MEDIA SESSION  •  LOCK SCREEN  •  BLUETOOTH",
+                color = Muted,
+                fontSize = 9.sp,
+                letterSpacing = 1.sp
+            )
         }
     }
+}
+
+private fun formatPlaybackTime(milliseconds: Long): String {
+    val totalSeconds = (milliseconds / 1000).coerceAtLeast(0)
+    val minutes = totalSeconds / 60
+    val seconds = totalSeconds % 60
+    return "%d:%02d".format(minutes, seconds)
 }
