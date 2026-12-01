@@ -63,6 +63,8 @@ private fun VisionPlayerApp() {
     var mediaTitle by remember { mutableStateOf("NO MEDIA SELECTED") }
     var currentPositionMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
+    var seekPositionMs by remember { mutableFloatStateOf(0f) }
+    var isSeeking by remember { mutableStateOf(false) }
 
     DisposableEffect(context) {
         var active = true
@@ -128,6 +130,7 @@ private fun VisionPlayerApp() {
             mediaTitle = activeController.mediaMetadata.title?.toString() ?: "NO MEDIA SELECTED"
             selectedUri = activeController.currentMediaItem?.localConfiguration?.uri
             currentPositionMs = activeController.currentPosition.coerceAtLeast(0L)
+            seekPositionMs = currentPositionMs.toFloat()
             durationMs = activeController.duration.takeIf { it > 0L } ?: 0L
             onDispose { activeController.removeListener(listener) }
         }
@@ -136,7 +139,10 @@ private fun VisionPlayerApp() {
     LaunchedEffect(controller) {
         val activeController = controller ?: return@LaunchedEffect
         while (true) {
-            currentPositionMs = activeController.currentPosition.coerceAtLeast(0L)
+            if (!isSeeking) {
+                currentPositionMs = activeController.currentPosition.coerceAtLeast(0L)
+                seekPositionMs = currentPositionMs.toFloat()
+            }
             durationMs = activeController.duration.takeIf { it > 0L } ?: 0L
             delay(500)
         }
@@ -155,6 +161,7 @@ private fun VisionPlayerApp() {
             selectedUri = uri
             mediaTitle = resolveDisplayName(context, uri)
             currentPositionMs = 0L
+            seekPositionMs = 0f
             durationMs = 0L
 
             controller?.let { player ->
@@ -261,11 +268,12 @@ private fun VisionPlayerApp() {
 
             Slider(
                 value = if (durationMs > 0L) {
-                    currentPositionMs.toFloat().coerceIn(0f, durationMs.toFloat())
+                    (if (isSeeking) seekPositionMs else currentPositionMs.toFloat()).coerceIn(0f, durationMs.toFloat())
                 } else {
                     0f
                 },
-                onValueChange = { controller?.seekTo(it.toLong()) },
+                onValueChange = { seekPositionMs = it; isSeeking = true },
+                onValueChangeFinished = { controller?.seekTo(seekPositionMs.toLong()); isSeeking = false },
                 enabled = selectedUri != null && controller != null && durationMs > 0L,
                 valueRange = 0f..(durationMs.takeIf { it > 0L }?.toFloat() ?: 1f),
                 colors = SliderDefaults.colors(
