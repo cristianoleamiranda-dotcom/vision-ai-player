@@ -33,6 +33,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -79,8 +81,8 @@ private fun VisionPlayerApp() {
     var durationMs by remember { mutableLongStateOf(0L) }
     var seekPositionMs by remember { mutableFloatStateOf(0f) }
     var isSeeking by remember { mutableStateOf(false) }
-    var scaleMode by rememberSaveable { mutableStateOf(preferences.getString("scale_mode", "FIT") ?: "FIT") }
-    var orientationMode by rememberSaveable { mutableStateOf(preferences.getString("orientation_mode", "AUTO") ?: "AUTO") }
+    var scaleMode by rememberSaveable { mutableStateOf(PlayerDisplaySettings.normalizeScaleMode(preferences.getString("scale_mode", "FIT"))) }
+    var orientationMode by rememberSaveable { mutableStateOf(PlayerDisplaySettings.normalizeOrientationMode(preferences.getString("orientation_mode", "AUTO"))) }
     var isFullscreen by rememberSaveable { mutableStateOf(false) }
     val configuration = androidx.compose.ui.platform.LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -277,7 +279,10 @@ private fun VisionPlayerApp() {
             Box(
                 (if (isCompactLandscape && !isFullscreen) Modifier.fillMaxWidth().height(170.dp) else Modifier.fillMaxWidth().weight(1f))
                     .clip(if (isFullscreen) RoundedCornerShape(0.dp) else RoundedCornerShape(18.dp))
-                    .background(Graphite),
+                    .background(Graphite)
+                    .semantics {
+                        contentDescription = if (selectedUri == null) "Media preview" else "Video playback surface"
+                    },
                 contentAlignment = Alignment.Center
             ) {
                 if (selectedUri != null && controller != null) {
@@ -353,11 +358,12 @@ private fun VisionPlayerApp() {
                         onClick = { picker.launch(arrayOf("audio/*", "video/*")) },
                         enabled = controller != null
                     ) {
-                        Icon(Icons.Default.FolderOpen, contentDescription = "Choose media", tint = Signal)
+                        Icon(Icons.Default.FolderOpen, contentDescription = "Choose audio or video file", tint = Signal)
                     }
                 }
     
                 Slider(
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Playback position" },
                     value = if (durationMs > 0L) {
                         (if (isSeeking) seekPositionMs else currentPositionMs.toFloat()).coerceIn(0f, durationMs.toFloat())
                     } else {
@@ -441,7 +447,7 @@ private fun applyVideoScale(playerView: PlayerView, mode: String) {
         "FILL", "ZOOM" -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
         else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
     }
-    val zoom = if (mode == "ZOOM") 1.25f else 1f
+    val zoom = PlayerDisplaySettings.scaleFactor(mode)
     playerView.scaleX = zoom
     playerView.scaleY = zoom
 }
