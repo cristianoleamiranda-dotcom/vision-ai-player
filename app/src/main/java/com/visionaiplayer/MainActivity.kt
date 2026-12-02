@@ -1,5 +1,8 @@
 package com.visionaiplayer
 
+import android.app.Activity
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.content.ComponentName
 import android.content.Intent
 import android.provider.OpenableColumns
@@ -22,6 +25,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -35,6 +39,9 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.delay
 import java.util.concurrent.Executor
@@ -65,6 +72,31 @@ private fun VisionPlayerApp() {
     var durationMs by remember { mutableLongStateOf(0L) }
     var seekPositionMs by remember { mutableFloatStateOf(0f) }
     var isSeeking by remember { mutableStateOf(false) }
+    var scaleMode by rememberSaveable { mutableStateOf("FIT") }
+    var orientationMode by rememberSaveable { mutableStateOf("AUTO") }
+    var isFullscreen by rememberSaveable { mutableStateOf(false) }
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+    LaunchedEffect(isFullscreen) {
+        val activity = context as? Activity ?: return@LaunchedEffect
+        val bars = WindowInsetsControllerCompat(activity.window, activity.window.decorView)
+        if (isFullscreen) {
+            bars.hide(WindowInsetsCompat.Type.systemBars())
+            bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        } else {
+            bars.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
+    LaunchedEffect(orientationMode) {
+        val activity = context as? Activity ?: return@LaunchedEffect
+        activity.requestedOrientation = when (orientationMode) {
+            "PORTRAIT" -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            "LANDSCAPE" -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            else -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+    }
 
     DisposableEffect(context) {
         var active = true
@@ -196,7 +228,7 @@ private fun VisionPlayerApp() {
                 .fillMaxSize()
                 .background(Void)
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 22.dp, vertical = 16.dp),
+                .padding(horizontal = if (isLandscape) 12.dp else 22.dp, vertical = if (isLandscape) 6.dp else 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -214,7 +246,7 @@ private fun VisionPlayerApp() {
                 }
             }
 
-            Spacer(Modifier.height(26.dp))
+            Spacer(Modifier.height(if (isLandscape) 8.dp else 26.dp))
 
             Box(
                 Modifier.fillMaxWidth().weight(1f).background(Graphite, RoundedCornerShape(18.dp)),
@@ -226,10 +258,22 @@ private fun VisionPlayerApp() {
                             PlayerView(viewContext).apply {
                                 player = controller
                                 useController = false
+                                resizeMode = when (scaleMode) {
+                                    "FILL" -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+                                    "ZOOM" -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                                    else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+                                }
                             }
                         },
                         modifier = Modifier.fillMaxSize(),
-                        update = { playerView -> playerView.player = controller }
+                        update = { playerView ->
+                            playerView.player = controller
+                            playerView.resizeMode = when (scaleMode) {
+                                "FILL" -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+                                "ZOOM" -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                                else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+                            }
+                        }
                     )
                 } else {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -248,7 +292,31 @@ private fun VisionPlayerApp() {
                 }
             }
 
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(if (isLandscape) 6.dp else 18.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FilterChip(selected = scaleMode == "FIT", onClick = { scaleMode = "FIT" }, label = { Text("FIT") })
+                FilterChip(selected = scaleMode == "FILL", onClick = { scaleMode = "FILL" }, label = { Text("FILL") })
+                FilterChip(selected = scaleMode == "ZOOM", onClick = { scaleMode = "ZOOM" }, label = { Text("ZOOM") })
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = { isFullscreen = !isFullscreen }) {
+                    Text(if (isFullscreen) "SALIR FULL" else "FULL")
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("ORIENTACIÓN", color = Muted, fontSize = 9.sp)
+                FilterChip(selected = orientationMode == "AUTO", onClick = { orientationMode = "AUTO" }, label = { Text("AUTO") })
+                FilterChip(selected = orientationMode == "PORTRAIT", onClick = { orientationMode = "PORTRAIT" }, label = { Text("VERTICAL") })
+                FilterChip(selected = orientationMode == "LANDSCAPE", onClick = { orientationMode = "LANDSCAPE" }, label = { Text("HORIZONTAL") })
+            }
 
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
