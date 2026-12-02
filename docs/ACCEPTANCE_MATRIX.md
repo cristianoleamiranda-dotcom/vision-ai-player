@@ -13,7 +13,7 @@
 | Compact landscape layout | Scrollable short-landscape layout | Verify no clipped controls on device |
 | Accessibility | Semantics descriptions on media surface, file picker and playback position; icon controls have descriptions | Manually inspect with TalkBack and Switch Access |
 | Background audio | MediaSessionService owns ExoPlayer and MediaSession | Lock screen, notification controls and compatible Bluetooth headset |
-| Distinct installable update | versionName 0.2.0, versionCode 2, visible BETA 0.2 badge | Confirm Android updates prior debug build rather than presenting a confusing identical version |
+| Distinct installable update | versionName 0.3.0, versionCode 3, visible BETA 0.3 badge | Confirm Android updates prior debug build rather than presenting a confusing identical version |
 | Build integrity | CI unit tests, lint, assembleDebug, apksigner, aapt and ZIP integrity | Review latest successful Actions run and artifact metadata |
 | Local-first / no paid dependency | No API key, network upload or paid service in MVP scope | Review future dependency changes before adding services |
 
