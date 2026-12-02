@@ -1,6 +1,6 @@
 # VISION AI PLAYER
 
-Native Android media-player MVP built with Kotlin, Jetpack Compose and AndroidX Media3 (ExoPlayer). The first release is a local player; AI processing is not part of this MVP.
+Native Android media player built with Kotlin, Jetpack Compose and AndroidX Media3 (ExoPlayer). Current candidate: **0.2.0** (version code 2). This is a local player; AI processing is not part of this release.
 
 ## Features
 
@@ -10,6 +10,8 @@ Native Android media-player MVP built with Kotlin, Jetpack Compose and AndroidX 
 - Keep audio playback running when the activity is backgrounded or the screen is locked through Media3 MediaSessionService.
 - Expose playback actions to Android media controls, lock screen and compatible Bluetooth/headset controls.
 - Display connection and playback errors in the player interface.
+- Persist display preferences and normalize invalid saved values safely.
+- Provide descriptive accessibility semantics for the media surface, file picker and playback position.
 - SIGNAL dark visual identity.
 
 ## SIGNAL palette
@@ -46,16 +48,16 @@ On Android 13 and later, media-session notifications are handled as media notifi
 
 ## Build and download the APK
 
-The GitHub Actions workflow is `.github/workflows/android-apk.yml`.
+The GitHub Actions workflow is `.github/workflows/android-apk.yml`. Candidate builds use a versioned artifact containing the APK and `BUILD-METADATA.txt` with the source commit and SHA-256 checksum.
 
 1. Open the repository's **Actions** tab.
 2. Select **Android APK**.
-3. Choose **Run workflow** and select `feat/vision-ai-player-mvp`, or push a commit to that branch.
+3. Push to `fix/vision-player-delivery-v2` or open its pull request; Actions starts automatically.
 4. Wait for unit tests, Android lint, APK build, package-ID check and APK signature verification to pass.
-5. Open the successful run and download the `VISION-AI-PLAYER-APK` artifact.
-6. Extract the downloaded ZIP to obtain `app-debug.apk`.
+5. Open the successful run and download the `VISION-AI-PLAYER-v0.2.0` artifact.
+6. Extract the ZIP to obtain `VISION-AI-PLAYER-v0.2.0-debug.apk` and `BUILD-METADATA.txt`.
 
-The artifact is a debug APK for testing, not a Play Store release and not signed with a production key. Artifacts are retained for 14 days.
+The artifact is a debug APK for testing, not a Play Store release and not signed with a production key. Its version code is 2 so Android can distinguish it from the earlier 0.1.0 debug build. Artifacts are retained for 14 days.
 
 ## Local build
 
@@ -91,4 +93,6 @@ The app's minSdk is 26 (Android 8.0); the Galaxy S24 meets this API-level requir
 
 ## Development
 
-Work on `feat/vision-ai-player-mvp` and review the proposed changes in a pull request before merging into `main`.
+The current correction is isolated on `fix/vision-player-delivery-v2`. Review the pull request and validate the APK on the Galaxy S24 before merging. Do not treat CI success as proof of physical-device behavior.
+
+See [project history and requirements](docs/PROJECT_MEMORY.md), [acceptance matrix](docs/ACCEPTANCE_MATRIX.md), and [free developer resources](docs/DEVELOPER_RESOURCES.md).
