@@ -266,7 +266,7 @@ private fun VisionPlayerApp() {
                     }
                     Surface(color = Graphite, shape = RoundedCornerShape(50)) {
                         Text(
-                            "BETA  0.1",
+                            "BETA  0.2",
                             color = Muted,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                             fontSize = 10.sp
