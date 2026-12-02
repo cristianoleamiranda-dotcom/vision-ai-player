@@ -1,7 +1,7 @@
 name: Android APK
 on:
   push:
-    branches: [main, "feat/vision-ai-player-mvp"]
+    branches: [main, "feat/vision-ai-player-mvp", "feat/vision-ai-player-display-controls"]
   pull_request:
     branches: [main]
   workflow_dispatch:
