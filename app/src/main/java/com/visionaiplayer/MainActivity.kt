@@ -229,8 +229,11 @@ private fun VisionPlayerApp() {
             Modifier
                 .fillMaxSize()
                 .background(Void)
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = if (isLandscape) 12.dp else 22.dp, vertical = if (isLandscape) 6.dp else 16.dp),
+                .then(if (isFullscreen) Modifier else Modifier.windowInsetsPadding(WindowInsets.safeDrawing))
+                .padding(
+                    horizontal = if (isFullscreen) 0.dp else if (isLandscape) 12.dp else 22.dp,
+                    vertical = if (isFullscreen) 0.dp else if (isLandscape) 6.dp else 16.dp
+                ),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             if (!isFullscreen) {
