@@ -73,8 +73,8 @@ APK output: `app/build/outputs/apk/debug/app-debug.apk`.
 
 ## Install on Samsung Galaxy S24
 
-1. Download the `VISION-AI-PLAYER-APK` artifact from a successful Actions run and extract the ZIP.
-2. On the phone, open `app-debug.apk` from **My Files**.
+1. Download the `VISION-AI-PLAYER-v0.2.0` artifact from a successful Actions run and extract the ZIP.
+2. On the phone, open `VISION-AI-PLAYER-v0.2.0-debug.apk` from **My Files**.
 3. If Android blocks the installer, open **Settings → Security and privacy → More security settings → Install unknown apps**, then allow the app used to open the APK (for example, My Files or Chrome). Disable this permission again after installation.
 4. Confirm installation and open **VISION AI PLAYER** from the app drawer.
 5. Tap the folder icon, choose an audio or video file, and test play/pause, seek and stop.
