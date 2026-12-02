@@ -1,7 +1,7 @@
 name: Android APK
 on:
   push:
-    branches: [main, "feat/vision-ai-player-mvp", "feat/vision-ai-player-display-controls", "fix/vision-player-polish", "fix/vision-player-delivery-v2"]
+    branches: [main, "feat/vision-ai-player-mvp", "feat/vision-ai-player-display-controls", "fix/vision-player-polish", "fix/vision-player-delivery-v2", "feat/vision-player-ui-v03"]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -56,8 +56,8 @@ jobs:
           APK_SHA="$(sha256sum "$APK" | cut -d ' ' -f 1)"
           cat > dist/BUILD-METADATA.txt <<EOF
           Product: VISION AI PLAYER
-          Version: 0.2.0
-          Version code: 2
+          Version: 0.3.0
+          Version code: 3
           Package: com.visionaiplayer.debug
           Branch: ${GITHUB_REF_NAME}
           Commit: ${GITHUB_SHA}
