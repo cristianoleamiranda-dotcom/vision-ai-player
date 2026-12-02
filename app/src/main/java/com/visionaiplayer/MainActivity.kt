@@ -12,10 +12,13 @@ import android.os.Handler
 import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -29,6 +32,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -65,6 +69,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun VisionPlayerApp() {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val preferences = remember(context) { context.getSharedPreferences("vision_player_settings", android.content.Context.MODE_PRIVATE) }
     var controller by remember { mutableStateOf<MediaController?>(null) }
     var connectionError by remember { mutableStateOf(false) }
     var selectedUri by remember { mutableStateOf<Uri?>(null) }
@@ -74,20 +79,34 @@ private fun VisionPlayerApp() {
     var durationMs by remember { mutableLongStateOf(0L) }
     var seekPositionMs by remember { mutableFloatStateOf(0f) }
     var isSeeking by remember { mutableStateOf(false) }
-    var scaleMode by rememberSaveable { mutableStateOf("FIT") }
-    var orientationMode by rememberSaveable { mutableStateOf("AUTO") }
+    var scaleMode by rememberSaveable { mutableStateOf(preferences.getString("scale_mode", "FIT") ?: "FIT") }
+    var orientationMode by rememberSaveable { mutableStateOf(preferences.getString("orientation_mode", "AUTO") ?: "AUTO") }
     var isFullscreen by rememberSaveable { mutableStateOf(false) }
     val configuration = androidx.compose.ui.platform.LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val isCompactLandscape = isLandscape && configuration.screenHeightDp < 500
 
-    LaunchedEffect(isFullscreen) {
-        val activity = context as? Activity ?: return@LaunchedEffect
-        val bars = WindowInsetsControllerCompat(activity.window, activity.window.decorView)
+    BackHandler(enabled = isFullscreen) { isFullscreen = false }
+
+    LaunchedEffect(scaleMode) {
+        preferences.edit().putString("scale_mode", scaleMode).apply()
+    }
+
+    LaunchedEffect(orientationMode) {
+        preferences.edit().putString("orientation_mode", orientationMode).apply()
+    }
+
+    DisposableEffect(isFullscreen, context) {
+        val activity = context as? Activity
+        val bars = activity?.let { WindowInsetsControllerCompat(it.window, it.window.decorView) }
         if (isFullscreen) {
-            bars.hide(WindowInsetsCompat.Type.systemBars())
-            bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            bars?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            bars?.hide(WindowInsetsCompat.Type.systemBars())
         } else {
-            bars.show(WindowInsetsCompat.Type.systemBars())
+            bars?.show(WindowInsetsCompat.Type.systemBars())
+        }
+        onDispose {
+            if (isFullscreen) bars?.show(WindowInsetsCompat.Type.systemBars())
         }
     }
 
@@ -233,10 +252,11 @@ private fun VisionPlayerApp() {
                 .padding(
                     horizontal = if (isFullscreen) 0.dp else if (isLandscape) 12.dp else 22.dp,
                     vertical = if (isFullscreen) 0.dp else if (isLandscape) 6.dp else 16.dp
-                ),
+                )
+                .then(if (isCompactLandscape && !isFullscreen) Modifier.verticalScroll(rememberScrollState()) else Modifier),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            if (!isFullscreen) {
+            if (!isFullscreen && !isCompactLandscape) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("VISION", color = Ice, fontSize = 25.sp, letterSpacing = 5.sp)
@@ -255,7 +275,9 @@ private fun VisionPlayerApp() {
             }
 
             Box(
-                Modifier.fillMaxWidth().weight(1f).background(Graphite, if (isFullscreen) RoundedCornerShape(0.dp) else RoundedCornerShape(18.dp)),
+                (if (isCompactLandscape && !isFullscreen) Modifier.fillMaxWidth().height(170.dp) else Modifier.fillMaxWidth().weight(1f))
+                    .clip(if (isFullscreen) RoundedCornerShape(0.dp) else RoundedCornerShape(18.dp))
+                    .background(Graphite),
                 contentAlignment = Alignment.Center
             ) {
                 if (selectedUri != null && controller != null) {
@@ -264,21 +286,13 @@ private fun VisionPlayerApp() {
                             PlayerView(viewContext).apply {
                                 player = controller
                                 useController = false
-                                resizeMode = when (scaleMode) {
-                                    "FILL" -> AspectRatioFrameLayout.RESIZE_MODE_FILL
-                                    "ZOOM" -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-                                    else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
-                                }
+                                applyVideoScale(this, scaleMode)
                             }
                         },
                         modifier = Modifier.fillMaxSize(),
                         update = { playerView ->
                             playerView.player = controller
-                            playerView.resizeMode = when (scaleMode) {
-                                "FILL" -> AspectRatioFrameLayout.RESIZE_MODE_FILL
-                                "ZOOM" -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-                                else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
-                            }
+                            applyVideoScale(playerView, scaleMode)
                         }
                     )
                 } else {
@@ -418,3 +432,16 @@ private fun VisionPlayerApp() {
     }
 }
 
+
+@androidx.annotation.OptIn(UnstableApi::class)
+private fun applyVideoScale(playerView: PlayerView, mode: String) {
+    // FILL crops while preserving aspect ratio; it never stretches the source.
+    // ZOOM adds a modest additional magnification on top of the aspect-preserving crop.
+    playerView.resizeMode = when (mode) {
+        "FILL", "ZOOM" -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+        else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+    }
+    val zoom = if (mode == "ZOOM") 1.25f else 1f
+    playerView.scaleX = zoom
+    playerView.scaleY = zoom
+}
