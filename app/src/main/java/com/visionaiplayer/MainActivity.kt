@@ -61,7 +61,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@OptIn(UnstableApi::class)
+@androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 private fun VisionPlayerApp() {
     val context = androidx.compose.ui.platform.LocalContext.current
