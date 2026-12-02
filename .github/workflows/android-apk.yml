@@ -1,7 +1,7 @@
 name: Android APK
 on:
   push:
-    branches: [main, "feat/vision-ai-player-mvp", "feat/vision-ai-player-display-controls", "fix/vision-player-polish"]
+    branches: [main, "feat/vision-ai-player-mvp", "feat/vision-ai-player-display-controls", "fix/vision-player-polish", "fix/vision-player-delivery-v2"]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -45,10 +45,30 @@ jobs:
           test -s "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.visionaiplayer.debug'"
-      - name: Upload APK
+      - name: Package versioned APK and build evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          mkdir -p dist
+          cp "$APK" dist/VISION-AI-PLAYER-v0.2.0-debug.apk
+          APK_SHA="$(sha256sum "$APK" | cut -d ' ' -f 1)"
+          cat > dist/BUILD-METADATA.txt <<EOF
+          Product: VISION AI PLAYER
+          Version: 0.2.0
+          Version code: 2
+          Package: com.visionaiplayer.debug
+          Branch: ${GITHUB_REF_NAME}
+          Commit: ${GITHUB_SHA}
+          APK SHA-256: ${APK_SHA}
+          CI checks: unit tests, lint, assembleDebug, apksigner, aapt
+          EOF
+          (cd dist && zip -q -9 VISION-AI-PLAYER-v0.2.0.zip VISION-AI-PLAYER-v0.2.0-debug.apk BUILD-METADATA.txt)
+          unzip -t dist/VISION-AI-PLAYER-v0.2.0.zip
+      - name: Upload versioned APK bundle
         uses: actions/upload-artifact@v4
         with:
-          name: VISION-AI-PLAYER-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: VISION-AI-PLAYER-v0.2.0
+          path: dist/VISION-AI-PLAYER-v0.2.0.zip
           if-no-files-found: error
           retention-days: 14
