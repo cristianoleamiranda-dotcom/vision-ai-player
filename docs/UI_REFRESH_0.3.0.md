@@ -13,3 +13,5 @@ The Media3 PlaybackService, MediaSession, MediaController, local document picker
 
 ## Validation
 CI must pass unit tests, Android lint, assembleDebug, package/signature checks and artifact ZIP integrity. Physical-device checks remain pending until installed and tested on an Android phone.
+
+CI artifact delivery is tied to the pull-request validation run.
