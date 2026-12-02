@@ -74,11 +74,12 @@ APK output: `app/build/outputs/apk/debug/app-debug.apk`.
 ## Install on Samsung Galaxy S24
 
 1. Download the `VISION-AI-PLAYER-v0.2.0` artifact from a successful Actions run and extract the ZIP.
-2. On the phone, open `VISION-AI-PLAYER-v0.2.0-debug.apk` from **My Files**.
-3. If Android blocks the installer, open **Settings → Security and privacy → More security settings → Install unknown apps**, then allow the app used to open the APK (for example, My Files or Chrome). Disable this permission again after installation.
-4. Confirm installation and open **VISION AI PLAYER** from the app drawer.
-5. Tap the folder icon, choose an audio or video file, and test play/pause, seek and stop.
-6. For audio, lock the screen and verify playback and the system media controls. Bluetooth controls depend on the headset and Android settings.
+2. If an earlier CI debug build is installed and Android refuses the update because the CI debug signing certificate changed, uninstall the old **VISION AI PLAYER** debug app first. This resets its local display preferences.
+3. Open `VISION-AI-PLAYER-v0.2.0-debug.apk` from **My Files**.
+4. If Android blocks the installer, open **Settings → Security and privacy → More security settings → Install unknown apps**, then allow the app used to open the APK (for example, My Files or Chrome). Disable this permission again after installation.
+5. Confirm installation and open **VISION AI PLAYER** from the app drawer. The top badge should show **BETA 0.2**.
+6. Tap the folder icon, choose an audio or video file, and test play/pause, seek and stop.
+7. For audio, lock the screen and verify playback and the system media controls. Bluetooth controls depend on the headset and Android settings.
 
 The app's minSdk is 26 (Android 8.0); the Galaxy S24 meets this API-level requirement. Physical installation and playback still need confirmation on the target phone.
 
@@ -95,4 +96,4 @@ The app's minSdk is 26 (Android 8.0); the Galaxy S24 meets this API-level requir
 
 The current correction is isolated on `fix/vision-player-delivery-v2`. Review the pull request and validate the APK on the Galaxy S24 before merging. Do not treat CI success as proof of physical-device behavior.
 
-See [project history and requirements](docs/PROJECT_MEMORY.md), [acceptance matrix](docs/ACCEPTANCE_MATRIX.md), and [free developer resources](docs/DEVELOPER_RESOURCES.md).
+See [project history and requirements](docs/PROJECT_MEMORY.md), [acceptance matrix](docs/ACCEPTANCE_MATRIX.md), and [free developer resources](docs/DEVELOPER_RESOURCES.md), and [audit of the user's other repositories](docs/USER_REPO_AUDIT.md).
