@@ -64,12 +64,14 @@ jobs:
           APK SHA-256: ${APK_SHA}
           CI checks: unit tests, lint, assembleDebug, apksigner, aapt
           EOF
-          (cd dist && zip -q -9 VISION-AI-PLAYER-v0.3.0.zip VISION-AI-PLAYER-v0.3.0-debug.apk BUILD-METADATA.txt)
-          unzip -t dist/VISION-AI-PLAYER-v0.3.0.zip
-      - name: Upload versioned APK bundle
+          test -s "dist/VISION-AI-PLAYER-v0.3.0-debug.apk"
+          test -s "dist/BUILD-METADATA.txt"
+      - name: Upload APK and metadata directly
         uses: actions/upload-artifact@v4
         with:
           name: VISION-AI-PLAYER-v0.3.0
-          path: dist/VISION-AI-PLAYER-v0.3.0.zip
+          path: |
+            dist/VISION-AI-PLAYER-v0.3.0-debug.apk
+            dist/BUILD-METADATA.txt
           if-no-files-found: error
           retention-days: 14
